@@ -25,20 +25,25 @@ import com.trabalho.model.Usuario;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import com.trabalho.service.JwtService;
+import java.util.Map;
 
 @RestController
 public class UsuarioController {
 
     private final UsuarioRepository usuarioRepository;
+    private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
 
     // O Spring fornece o repositório e o BCrypt configurado em SenhaConfig.
     public UsuarioController(
             UsuarioRepository usuarioRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService
     ) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService; // Guarda o serviço que o Spring fornece ao controller.
     }
 
     // Registra o validador de nome e e-mail para as rotas que recebem UsuarioDto.
@@ -207,11 +212,14 @@ public class UsuarioController {
     }
     // Recebe o e-mail e a senha enviados no corpo JSON do login.
     @PostMapping("/login")
-    public ResponseEntity<Void> login(@RequestBody UsuarioDto entrada) {
-        // Busca o usuário e confere a senha. Se as credenciais falharem, gera 401.
-        verificarCredenciais(entrada.getEmail(), entrada.getSenha());
+    public ResponseEntity<Map<String, String>> login(@RequestBody UsuarioDto entrada) {
+        // Se as credenciais forem inválidas, este método interrompe o login com 401.
+        Usuario usuario = verificarCredenciais(entrada.getEmail(), entrada.getSenha());
 
-        // Confirma o login com status 204 e corpo vazio nesta etapa.
-        return ResponseEntity.noContent().build();
+        // Gera o JWT com o ID e o perfil do usuário encontrado no banco.
+        String token = jwtService.gerarToken(usuario);
+
+        // Responde com 200 OK e um JSON com os campos "token" e "tipo".
+        return ResponseEntity.ok(Map.of("token", token, "tipo", "Bearer"));
     }
 }
