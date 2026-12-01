@@ -1,51 +1,180 @@
 package com.trabalho.controller;
 
+import com.trabalho.dto.PaginaUsuariosDto;
+import com.trabalho.dto.UsuarioDto;
 import com.trabalho.erro.EmailJaCadastradoException;
 import com.trabalho.repository.UsuarioRepository;
-import com.trabalho.usuarios.UsuarioEntrada;
 import com.trabalho.usuarios.UsuarioEntradaValidator;
+import java.nio.charset.StandardCharsets;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 public class UsuarioController {
 
     private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    // O Spring fornece o repositório ao criar o controller.
-    public UsuarioController(UsuarioRepository usuarioRepository) {
+    // O Spring fornece o repositório e o BCrypt configurado em SenhaConfig.
+    public UsuarioController(
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder
+    ) {
         this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
-    // Registra o validador para os dados do tipo UsuarioEntrada.
-    @InitBinder("usuarioEntrada")
+    // Registra o validador de nome e e-mail para as rotas que recebem UsuarioDto.
+    @InitBinder("usuarioDto")
     public void configurarValidacao(WebDataBinder binder) {
         binder.addValidators(UsuarioEntradaValidator.VALIDADOR);
     }
 
-    // Faz o Spring chamar este metodo quando chegar um POST para /usuarios.
     @PostMapping("/usuarios")
-    public ResponseEntity<UsuarioEntrada> receber(@RequestBody @Validated UsuarioEntrada entrada) {
-        // @RequestBody converte o JSON da requisição em um UsuarioEntrada.
-        // @Validated faz o Spring validar os dados antes de executar o método.
+    public ResponseEntity<UsuarioDto> receber(@RequestBody @Validated UsuarioDto entrada) {
+        // @RequestBody lê o JSON e @Validated aplica as regras de nome e e-mail.
 
         // Linha usada no teste temporário do erro 500:
         // throw new IllegalStateException("Falha simulada para testar o erro 500.");
 
-        // Tenta salvar o cadastro no PostgreSQL.
-        int linhasInseridas = usuarioRepository.inserirUsuario(entrada.nome(), entrada.email());
+        int linhasInseridas = usuarioRepository.inserirUsuario(
+                entrada.getNome(), entrada.getEmail());
 
-        // Se o e-mail já existe, o banco insere zero linhas e o tratador devolve 409.
         if (linhasInseridas == 0) {
             throw new EmailJaCadastradoException();
         }
 
-        // Envia os dados de volta como JSON com o status 201 Created.
         return ResponseEntity.status(201).body(entrada);
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<UsuarioDto> registrar(@RequestBody @Validated UsuarioDto entrada) {
+        String senha = entrada.getSenha();
+
+        // Exige pelo menos 8 caracteres e respeita o limite de 72 bytes do BCrypt.
+        if (senha == null || senha.isBlank()
+                || senha.codePointCount(0, senha.length()) < 8
+                || senha.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A senha deve ter pelo menos 8 caracteres e até 72 bytes.");
+        }
+
+        // O banco recebe o hash e atribui o perfil padrão cliente.
+        String senhaHash = passwordEncoder.encode(senha);
+        int linhasInseridas = usuarioRepository.registrarUsuario(
+                entrada.getNome(), entrada.getEmail(), senhaHash);
+
+        if (linhasInseridas == 0) {
+            throw new EmailJaCadastradoException();
+        }
+
+        // Monta a resposta do cadastro com os dados públicos.
+        UsuarioDto resposta = new UsuarioDto();
+        resposta.setNome(entrada.getNome());
+        resposta.setEmail(entrada.getEmail());
+        return ResponseEntity.status(201).body(resposta);
+    }
+
+    @GetMapping("/usuarios")
+    public PaginaUsuariosDto listar(
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "limit", defaultValue = "10") int limit,
+            @RequestParam(name = "sort", defaultValue = "id") String sort,
+            @RequestParam(name = "order", defaultValue = "asc") String order,
+            @RequestParam(name = "nome", defaultValue = "") String nome,
+            @RequestParam(name = "email", defaultValue = "") String email,
+            @RequestParam(name = "minId", required = false) Long minId,
+            @RequestParam(name = "maxId", required = false) Long maxId
+    ) {
+        if (page < 1 || limit < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "page e limit devem ser maiores que zero.");
+        }
+        int limite = Math.min(limit, 100);
+
+        // Aceita apenas os campos e direções previstos na rota.
+        if (!sort.equals("id") && !sort.equals("nome") && !sort.equals("email")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "sort deve ser id, nome ou email.");
+        }
+        if (!order.equalsIgnoreCase("asc") && !order.equalsIgnoreCase("desc")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "order deve ser asc ou desc.");
+        }
+
+        Sort ordenacao = Sort.by(Sort.Direction.fromString(order), sort);
+        if (!sort.equals("id")) {
+            // O ID desempata registros com o mesmo valor de ordenação.
+            ordenacao = ordenacao.and(Sort.by("id").ascending());
+        }
+
+        // A primeira página da URL é 1, e a do Spring Data é 0.
+        var paginacao = PageRequest.of(page - 1, limite, ordenacao);
+        if (paginacao.getOffset() > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Página fora do intervalo.");
+        }
+
+        long inicio = minId == null ? Long.MIN_VALUE : minId;
+        long fim = maxId == null ? Long.MAX_VALUE : maxId;
+        if (inicio > fim) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "minId deve ser menor ou igual a maxId.");
+        }
+
+        // O banco aplica os filtros antes de selecionar a página.
+        var pagina = usuarioRepository
+                .findByNomeContainingIgnoreCaseAndEmailContainingIgnoreCaseAndIdBetween(
+                        nome, email, inicio, fim, paginacao);
+
+        var dados = pagina.map(usuario -> {
+            UsuarioDto dto = new UsuarioDto();
+            dto.setId(usuario.getId());
+            dto.setNome(usuario.getNome());
+            dto.setEmail(usuario.getEmail());
+            return dto;
+        }).getContent();
+
+        int totalPaginas = pagina.getTotalPages();
+        var meta = new PaginaUsuariosDto.Meta(
+                pagina.getTotalElements(), limite, page, totalPaginas);
+
+        // Preenche os links disponíveis antes de devolver a resposta.
+        if (totalPaginas > 0) {
+            meta.setFirst(linkPagina(1, limite));
+            meta.setLast(linkPagina(totalPaginas, limite));
+
+            if (page < totalPaginas) {
+                meta.setNext(linkPagina(page + 1, limite));
+            }
+            if (page > 1) {
+                meta.setPrev(linkPagina(Math.min(page - 1, totalPaginas), limite));
+            }
+        }
+
+        return new PaginaUsuariosDto(dados, meta);
+    }
+
+    private String linkPagina(int numeroPagina, int limite) {
+        // Preserva os filtros e a ordenação da URL atual.
+        return ServletUriComponentsBuilder.fromCurrentRequest()
+                .replaceQueryParam("page", numeroPagina)
+                .replaceQueryParam("limit", limite)
+                .build(true)
+                .toUriString();
     }
 }

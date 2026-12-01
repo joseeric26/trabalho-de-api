@@ -7,8 +7,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.Getter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 
 // Diz ao JPA que esta classe representa dados armazenados no banco.
+@Getter
 @Entity
 @Table(
         name = "usuarios",
@@ -30,6 +34,15 @@ public class Usuario {
 
     @Column(nullable = false)
     private String email;
+
+    // Guarda o hash da senha. Os cadastros antigos podem ter este campo nulo.
+    @JsonIgnore
+    @Column(name = "senha_hash")
+    private String senhaHash;
+
+    // Usa cliente como perfil inicial, assim como a tabela no PostgreSQL.
+    @Column(name = "perfil", nullable = false)
+    private String perfil = "cliente";
 
     // O JPA usa este construtor para carregar usuários do banco.
     protected Usuario() {

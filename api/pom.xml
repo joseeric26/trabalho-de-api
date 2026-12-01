@@ -22,6 +22,11 @@
     </properties>
 
     <dependencies>
+        <!-- Fornece o BCrypt para gerar o hash no cadastro e verificar a senha no login. -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
