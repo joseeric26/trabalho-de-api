@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import java.util.Optional;
 
 // Usuario é a entidade que o repositório salva. Long é o tipo do seu ID.
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
@@ -44,4 +45,6 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
             Long maxId,
             Pageable paginacao
     );
+    // Busca o usuário pelo e-mail informado no login.
+    Optional<Usuario> findByEmail(String email);
 }

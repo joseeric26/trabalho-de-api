@@ -21,6 +21,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import com.trabalho.model.Usuario;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class UsuarioController {
@@ -176,5 +180,38 @@ public class UsuarioController {
                 .replaceQueryParam("limit", limite)
                 .build(true)
                 .toUriString();
+    }
+    private Usuario verificarCredenciais(String email, String senha) {
+        // Usa a mesma resposta para todas as falhas de login.
+        var erro = new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos."
+        );
+
+        // O BCrypt usado no cadastro aceita senhas de até 72 bytes.
+        if (email == null || email.isBlank() || senha == null || senha.isBlank()
+                || senha.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw erro;
+        }
+
+        // Procura o usuário no banco. Se o e-mail não existir, encerra com 401.
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() -> erro);
+
+        // Cadastros antigos podem estar sem hash. Para os demais, confere a senha.
+        String hashSalvo = usuario.getSenhaHash();
+        if (hashSalvo == null || !passwordEncoder.matches(senha, hashSalvo)) {
+            throw erro;
+        }
+
+        // O login usará o ID e o perfil deste usuário para gerar o token.
+        return usuario;
+    }
+    // Recebe o e-mail e a senha enviados no corpo JSON do login.
+    @PostMapping("/login")
+    public ResponseEntity<Void> login(@RequestBody UsuarioDto entrada) {
+        // Busca o usuário e confere a senha. Se as credenciais falharem, gera 401.
+        verificarCredenciais(entrada.getEmail(), entrada.getSenha());
+
+        // Confirma o login com status 204 e corpo vazio nesta etapa.
+        return ResponseEntity.noContent().build();
     }
 }
