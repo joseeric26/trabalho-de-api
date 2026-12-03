@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.trabalho.model.Usuario;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -210,6 +213,20 @@ public class UsuarioController {
         // O login usará o ID e o perfil deste usuário para gerar o token.
         return usuario;
     }
+
+    // Atende o GET /perfil e recebe o JWT guardado pelo interceptor.
+    @GetMapping("/perfil")
+    public ResponseEntity<Map<String, Object>> perfil(@RequestAttribute("jwt") Jwt jwt) {
+        // No login, o ID foi gravado como texto em "sub". Aqui ele volta a ser um número.
+        Long id = Long.valueOf(jwt.getSubject());
+
+        // Lê o perfil que a API colocou no token ao autenticar o usuário.
+        String perfil = jwt.getClaimAsString("perfil");
+
+        // Responde com HTTP 200 e os campos "id" e "perfil" em JSON.
+        return ResponseEntity.ok(Map.of("id", id, "perfil", perfil));
+    }
+
     // Recebe o e-mail e a senha enviados no corpo JSON do login.
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@RequestBody UsuarioDto entrada) {
