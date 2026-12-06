@@ -4,21 +4,29 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-// O Spring lê esta classe ao configurar as rotas da API.
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
     private final AutenticacaoInterceptor autenticacaoInterceptor;
+    private final AdminInterceptor adminInterceptor;
 
-    // O Spring fornece o interceptor que verifica o JWT.
-    public WebConfig(AutenticacaoInterceptor autenticacaoInterceptor) {
+    // O Spring fornece os dois interceptores ao criar a configuração.
+    public WebConfig(AutenticacaoInterceptor autenticacaoInterceptor,
+                     AdminInterceptor adminInterceptor) {
         this.autenticacaoInterceptor = autenticacaoInterceptor;
+        this.adminInterceptor = adminInterceptor;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // Verifica o token antes de executar o controller de /perfil.
+        // Primeiro, valida o JWT e o guarda na requisição.
         registry.addInterceptor(autenticacaoInterceptor)
-                .addPathPatterns("/perfil");
+                .addPathPatterns("/perfil", "/usuarios/{id}")
+                .order(0);
+
+        // Depois, exige o perfil admin no caminho de exclusão.
+        registry.addInterceptor(adminInterceptor)
+                .addPathPatterns("/usuarios/{id}")
+                .order(1);
     }
 }

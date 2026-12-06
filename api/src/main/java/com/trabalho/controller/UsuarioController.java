@@ -30,6 +30,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.trabalho.service.JwtService;
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 @RestController
 public class UsuarioController {
@@ -99,6 +101,21 @@ public class UsuarioController {
         resposta.setNome(entrada.getNome());
         resposta.setEmail(entrada.getEmail());
         return ResponseEntity.status(201).body(resposta);
+    }
+
+    // Exclui o usuário indicado na URL após a autorização do administrador.
+    @DeleteMapping("/usuarios/{id}")
+    public ResponseEntity<Void> excluirUsuario(@PathVariable("id") Long id) {
+        // Busca o cadastro. Se o ID não existir, devolve HTTP 404.
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Usuário não encontrado."));
+
+        // Exclui do PostgreSQL o cadastro encontrado.
+        usuarioRepository.delete(usuario);
+
+        // Confirma a exclusão com HTTP 204 e corpo vazio.
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/usuarios")
