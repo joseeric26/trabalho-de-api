@@ -53,4 +53,9 @@ public class Usuario {
         this.nome = nome;
         this.email = email;
     }
+    // Atualiza os dados de cadastro permitidos pela rota PUT /usuarios/{id}.
+    public void atualizarCadastro(String nome, String email) {
+        this.nome = nome;
+        this.email = email;
+    }
 }

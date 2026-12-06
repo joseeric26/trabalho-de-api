@@ -13,26 +13,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.WebDataBinder;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.InitBinder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.trabalho.model.Usuario;
 import org.springframework.security.oauth2.jwt.Jwt;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
-import java.nio.charset.StandardCharsets;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import com.trabalho.service.JwtService;
 import java.util.Map;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.*;
+import org.postgresql.util.PSQLException;
+import org.springframework.dao.DataAccessException;
 
 @RestController
 public class UsuarioController {
@@ -102,6 +92,46 @@ public class UsuarioController {
         resposta.setNome(entrada.getNome());
         resposta.setEmail(entrada.getEmail());
         return ResponseEntity.status(201).body(resposta);
+    }
+
+    // Exige o token no Swagger e recebe os novos dados do cadastro.
+    @SecurityRequirement(name = "bearerAuth")
+    @PutMapping("/usuarios/{id}")
+    public ResponseEntity<Void> atualizarUsuario(
+            @PathVariable("id") Long id,
+            @RequestBody @Validated UsuarioDto entrada) {
+
+        // Busca pelo ID da URL. Se o usuário não existir, retorna 404.
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Usuário não encontrado."));
+
+        // Altera somente o nome e o e-mail do usuário encontrado.
+        usuario.atualizarCadastro(entrada.getNome(), entrada.getEmail());
+
+        try {
+            usuarioRepository.saveAndFlush(usuario);
+        } catch (DataAccessException erro) {
+            // O Spring envolve o erro do banco. Percorremos as causas até achar a do PostgreSQL.
+            for (Throwable causa = erro; causa != null; causa = causa.getCause()) {
+                if (causa instanceof PSQLException erroPostgres) {
+                    var detalhe = erroPostgres.getServerErrorMessage();
+
+                    // 23505 indica duplicidade. O nome da restrição identifica o campo e-mail.
+                    if ("23505".equals(erroPostgres.getSQLState())
+                            && detalhe != null
+                            && "uk_usuarios_email".equals(detalhe.getConstraint())) {
+                        throw new EmailJaCadastradoException();
+                    }
+                }
+            }
+
+            // Preserva o tratamento original para outros erros do banco.
+            throw erro;
+        }
+
+        // Retorna 204 com o corpo vazio.
+        return ResponseEntity.noContent().build();
     }
 
     // Exclui o usuário indicado na URL após a autorização do administrador.
