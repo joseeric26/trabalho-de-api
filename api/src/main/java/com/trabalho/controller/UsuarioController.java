@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.trabalho.model.Usuario;
 import org.springframework.security.oauth2.jwt.Jwt;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import java.nio.charset.StandardCharsets;
@@ -104,6 +105,7 @@ public class UsuarioController {
     }
 
     // Exclui o usuário indicado na URL após a autorização do administrador.
+    @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/usuarios/{id}")
     public ResponseEntity<Void> excluirUsuario(@PathVariable("id") Long id) {
         // Busca o cadastro. Se o ID não existir, devolve HTTP 404.
@@ -232,6 +234,7 @@ public class UsuarioController {
     }
 
     // Atende o GET /perfil e recebe o JWT guardado pelo interceptor.
+    @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/perfil")
     public ResponseEntity<Map<String, Object>> perfil(@RequestAttribute("jwt") Jwt jwt) {
         // No login, o ID foi gravado como texto em "sub". Aqui ele volta a ser um número.
